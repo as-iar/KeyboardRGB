@@ -160,6 +160,7 @@ func bandLevels() -> [Float] {
 struct Press { let key: Int; let t: Double; let hue: Double }
 var presses: [Press] = []
 var keyTap: CFMachPort?
+var keyEvents = 0 // key presses seen since launch; written to defaults as "keyEvents" for troubleshooting
 let now = { CACurrentMediaTime() }
 
 func startKeyTap() -> Bool {
@@ -178,7 +179,7 @@ func startKeyTap() -> Bool {
                 index = mediaKeyIndex[(e.data1 & 0xffff0000) >> 16]
             }
         }
-        if let i = index { DispatchQueue.main.async { presses.append(Press(key: i, t: now(), hue: keys[i].cx / 16)) } }
+        if let i = index { DispatchQueue.main.async { presses.append(Press(key: i, t: now(), hue: keys[i].cx / 16)); keyEvents += 1 } }
         return Unmanaged.passUnretained(event)
     }, userInfo: nil)
     defaults.set(keyTap == nil ? "tap failed" : "active", forKey: "keyTapState") // shown by `defaults read in.aswin.keyboardrgb`
@@ -397,6 +398,8 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
         }
         frames += 1
         if settings.keys != .none && keyTap == nil && frames % 120 == 0 { _ = startKeyTap() } // picks up a fresh permission grant
+        if frames % 300 == 0, let tap = keyTap, !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) } // self-heal a tap macOS switched off
+        if frames % 300 == 0 { defaults.set(keyEvents, forKey: "keyEvents"); defaults.set(keyTap == nil ? "none" : (CGEvent.tapIsEnabled(tap: keyTap!) ? "enabled" : "disabled"), forKey: "keyTapNow") }
         let colours = renderFrame(t)
         let body = le(UInt16(keys.count)) + colours
         if !send(packet(1050, le(UInt32(body.count + 4)) + body)) { disconnectSDK() }
