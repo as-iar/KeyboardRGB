@@ -1,24 +1,33 @@
 #!/bin/sh
-# Builds rgbviz and installs everything the Keyboard RGB app runs.
-# Runtime files live outside ~/Documents: macOS blocks an app from reading Documents
-# until you approve a prompt, which made the toggle hang.
+# Builds "Keyboard RGB.app" (menu bar app) into /Applications.
 set -e
 cd "$(dirname "$0")"
-DEST="$HOME/Library/Application Support/KeyboardRGB"
 APP="/Applications/Keyboard RGB.app"
+BUILD=$(mktemp -d)/Keyboard\ RGB.app
 
-swiftc -O -o rgbviz rgbviz.swift -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker Info.plist
-mkdir -p "$DEST"
-"$DEST/rgb.sh" off >/dev/null 2>&1 || true
-cp ColorHoster rgbviz rgb.sh URX_Core75_VIA.json "$DEST/"
+mkdir -p "$BUILD/Contents/MacOS" "$BUILD/Contents/Resources"
+swiftc -O -o "$BUILD/Contents/MacOS/Keyboard RGB" KeyboardRGB.swift
+cp ColorHoster URX_Core75_VIA.json AppIcon.icns "$BUILD/Contents/Resources/"
+cat > "$BUILD/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>Keyboard RGB</string>
+<key>CFBundleIdentifier</key><string>in.aswin.keyboardrgb</string>
+<key>CFBundleName</key><string>Keyboard RGB</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>2.0</string>
+<key>LSMinimumSystemVersion</key><string>14.4</string>
+<key>LSUIElement</key><true/>
+<key>NSAudioCaptureUsageDescription</key><string>Reads what your Mac is playing to light up the keyboard. Audio is never saved or sent anywhere.</string>
+</dict></plist>
+PLIST
+codesign --force --deep -s - "$BUILD"
 
+osascript -e 'quit app "Keyboard RGB"' 2>/dev/null || true
+pkill -INT -x ColorHoster 2>/dev/null || true
+sleep 1
 rm -rf "$APP"
-osacompile -o "$APP" toggle.applescript
-# osacompile pre-declares camera/contacts/photos/etc. prompts; the app needs none of them.
-for k in $(plutil -convert xml1 -o - "$APP/Contents/Info.plist" | grep -oE 'NS[A-Za-z]+UsageDescription'); do
-  plutil -remove "$k" "$APP/Contents/Info.plist"
-done
-plutil -insert NSAudioCaptureUsageDescription -string "Reads what your Mac is playing to light up the keyboard." "$APP/Contents/Info.plist"
-plutil -insert LSUIElement -bool true "$APP/Contents/Info.plist" # no Dock icon
-codesign --force --deep -s - "$APP"
-echo "Installed. Open \"Keyboard RGB\" to turn the music lighting on or off."
+mv "$BUILD" "$APP"
+echo "Installed $APP"
