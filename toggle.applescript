@@ -1,9 +1,9 @@
--- Keyboard RGB on/off: starts or stops ColorHoster + rgbviz in the background.
-set d to quoted form of (POSIX path of (path to home folder) & "Documents/Claude/KeyboardRGB")
-if (do shell script "pgrep -x rgbviz >/dev/null && echo on || echo off") is "on" then
-	do shell script "pkill -x rgbviz; pkill -x ColorHoster; true"
+-- Keyboard RGB: turns the music lighting on or off (see rgb.sh).
+set r to do shell script quoted form of (POSIX path of (path to application support from user domain) & "KeyboardRGB/rgb.sh") & " toggle 2>/dev/null"
+if r ends with "on" then
+	display notification "Music lighting on" with title "Keyboard RGB"
+else if r ends with "off" then
 	display notification "Music lighting off" with title "Keyboard RGB"
 else
-	do shell script "(cd " & d & " && (pgrep -x ColorHoster >/dev/null || nohup ./ColorHoster --brightness --json ./URX_Core75_VIA.json >colorhoster.log 2>&1 &) && nohup ./rgbviz >viz.log 2>&1 &) >/dev/null 2>&1 &"
-	display notification "Music lighting on" with title "Keyboard RGB"
+	display notification "Couldn't reach the keyboard. Check the USB cable and that the switch is on wired." with title "Keyboard RGB"
 end if
