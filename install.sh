@@ -14,6 +14,10 @@ cp ColorHoster rgbviz rgb.sh URX_Core75_VIA.json "$DEST/"
 
 rm -rf "$APP"
 osacompile -o "$APP" toggle.applescript
+# osacompile pre-declares camera/contacts/photos/etc. prompts; the app needs none of them.
+for k in $(plutil -convert xml1 -o - "$APP/Contents/Info.plist" | grep -oE 'NS[A-Za-z]+UsageDescription'); do
+  plutil -remove "$k" "$APP/Contents/Info.plist"
+done
 plutil -insert NSAudioCaptureUsageDescription -string "Reads what your Mac is playing to light up the keyboard." "$APP/Contents/Info.plist"
 plutil -insert LSUIElement -bool true "$APP/Contents/Info.plist" # no Dock icon
 codesign --force --deep -s - "$APP"
