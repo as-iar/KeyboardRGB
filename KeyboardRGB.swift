@@ -73,6 +73,8 @@ func rgb(_ hex: String) -> RGB {
     let v = Int(hex.dropFirst(), radix: 16) ?? 0xffffff
     return (Double(v >> 16 & 255) / 255, Double(v >> 8 & 255) / 255, Double(v & 255) / 255)
 }
+/// Key-press light is added on top of the music, so a near-black colour would show nothing at all.
+func visible(_ hex: String) -> Bool { let c = rgb(hex); return max(c.0, c.1, c.2) > 0.15 }
 func colour(at t: Double) -> RGB {
     let stops = settings.palette == "custom" ? [settings.custom, settings.custom]
         : (palettes.first { $0.id == settings.palette } ?? palettes[0]).stops
@@ -476,7 +478,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
     @objc func colourChanged(_ panel: NSColorPanel) {
         guard let c = panel.color.usingColorSpace(.sRGB) else { return }
         let hex = String(format: "#%02x%02x%02x", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
-        if editingKeyColour { settings.keyColour = hex } else { settings.custom = hex }
+        if editingKeyColour { if visible(hex) { settings.keyColour = hex } } else { settings.custom = hex }
         changed()
     }
 
@@ -528,7 +530,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
         if let v = d["keys"] as? String, let k = KeyStyle(rawValue: v) { settings.keys = k }
         if let v = d["palette"] as? String, v == "custom" || palettes.contains(where: { $0.id == v }) { settings.palette = v }
         if let v = d["custom"] as? String, v.hasPrefix("#") { settings.custom = v }
-        if let v = d["keyColour"] as? String, v == "multi" || v.hasPrefix("#") { settings.keyColour = v }
+        if let v = d["keyColour"] as? String, v == "multi" || (v.hasPrefix("#") && visible(v)) { settings.keyColour = v }
         if let v = d["bright"] as? Double { settings.brightness = min(max(v, 10), 100) }
         if let v = d["base"] as? Double { settings.glow = min(max(v, 0), 50) }
         if let v = d["speed"] as? Double { settings.speed = min(max(v, 25), 300) }

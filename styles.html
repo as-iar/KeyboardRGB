@@ -103,7 +103,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
     <div class="colours" id="keyColours">
       <span class="hint">Key presses:</span>
       <button class="chip" type="button" id="keyMulti">Multicolour</button>
-      <label class="custom" for="keyColour"><input id="keyColour" type="color"> One colour</label>
+      <label class="custom" for="keyColour"><input id="keyColour" type="color" value="#ffffff"> One colour</label>
     </div>
     <div class="sliders">
       <label for="bright"><span>Brightness <b id="brightV"></b></span><input id="bright" type="range" min="20" max="100" step="5"></label>
@@ -326,7 +326,7 @@ function sync() {
   document.querySelectorAll("#palettes .chip").forEach(c => c.setAttribute("aria-pressed", c.dataset.id === state.palette));
   customWrap.style.color = state.palette === "custom" ? "var(--fg)" : "";
   keyMulti.setAttribute("aria-pressed", state.keyColour === "multi");
-  if (state.keyColour !== "multi") keyIn.value = state.keyColour;
+  keyIn.value = state.keyColour === "multi" ? "#ffffff" : state.keyColour; // never open the picker on black: black key presses are invisible
   keyIn.parentElement.style.color = state.keyColour !== "multi" ? "var(--fg)" : "";
   for (const id of ["bright", "base", "speed"]) { document.getElementById(id).value = state[id]; document.getElementById(id + "V").textContent = state[id] + "%"; }
   const palName = state.palette === "custom" ? `one colour ${state.custom}` : PALETTES[state.palette].name;
