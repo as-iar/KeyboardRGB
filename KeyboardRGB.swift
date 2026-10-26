@@ -354,6 +354,8 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
         if defaults.bool(forKey: "on") { setOn(true) }
         if CommandLine.arguments.contains("--styles") { openStyles() }
     }
+    // Opening the app again (Spotlight, Finder, Dock) while it's running shows the preview window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { openStyles(); return false }
     func applicationWillTerminate(_ n: Notification) { setOn(false, remember: false) }
 
     func updateIcon() {
@@ -404,7 +406,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         add(menu, on ? "Turn lighting off" : "Turn lighting on", #selector(toggle))
-        add(menu, "Styles & colours…", #selector(openStyles))
+        add(menu, "Open preview…", #selector(openStyles))
         menu.addItem(.separator())
         let music = submenu(menu, "Music style")
         for s in MusicStyle.allCases { add(music, s.title, #selector(pickMusic(_:)), s.rawValue, settings.music == s) }
