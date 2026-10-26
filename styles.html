@@ -1,3 +1,6 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Core75 Lighting Styles</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -214,7 +217,17 @@ const KEYFX = {
 const DEFAULTS = { music: "spectrum", keys: "wave", palette: "rainbow", custom: "#ff4fd8", keyColour: "multi", bright: 100, base: 6, speed: 100 };
 let state = { ...DEFAULTS };
 try { Object.assign(state, JSON.parse(localStorage.getItem("core75-style") || "{}")); } catch (e) {}
-const save = () => { try { localStorage.setItem("core75-style", JSON.stringify(state)); } catch (e) {} };
+// Inside the Keyboard RGB app: start from the app's settings and send every change straight to the keyboard.
+const inApp = !!window.KEYBOARD_RGB;
+if (inApp) Object.assign(state, window.KEYBOARD_RGB);
+const save = () => {
+  try { localStorage.setItem("core75-style", JSON.stringify(state)); } catch (e) {}
+  if (inApp) window.webkit.messageHandlers.settings.postMessage(state);
+};
+if (inApp) {
+  document.querySelector(".pick").hidden = true;
+  document.querySelector(".lede").textContent = "Every card is a live preview on your Core75's layout. Whatever you pick here is applied to your keyboard straight away. Type or click keys on the big keyboard to try the key-press styles.";
+}
 
 // ---- Renderer: one per canvas, own press list so thumbnails auto-type independently ----
 function makeView(canvas, opts) {

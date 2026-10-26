@@ -6,6 +6,7 @@ import Accelerate
 import AppKit
 import CoreAudio
 import ServiceManagement
+import WebKit
 
 // MARK: - Core75 layout
 
@@ -336,7 +337,7 @@ func stopBridge() {
 
 // MARK: - App
 
-class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
+class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WKScriptMessageHandler {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let menu = NSMenu()
     var timer: Timer?
@@ -351,6 +352,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         updateIcon()
         if defaults.bool(forKey: "on") { setOn(true) }
+        if CommandLine.arguments.contains("--styles") { openStyles() }
     }
     func applicationWillTerminate(_ n: Notification) { setOn(false, remember: false) }
 
@@ -402,6 +404,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         add(menu, on ? "Turn lighting off" : "Turn lighting on", #selector(toggle))
+        add(menu, "Styles & colours…", #selector(openStyles))
         menu.addItem(.separator())
         let music = submenu(menu, "Music style")
         for s in MusicStyle.allCases { add(music, s.title, #selector(pickMusic(_:)), s.rawValue, settings.music == s) }
@@ -423,7 +426,6 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if on && settings.keys != .none && keyTap == nil {
             add(menu, "Key presses blocked: allow Input Monitoring…", #selector(openInputMonitoring))
         }
-        add(menu, "Style previews…", #selector(openPreviews))
         add(menu, "Start at login", #selector(toggleLogin), nil, SMAppService.mainApp.status == .enabled)
         menu.addItem(.separator())
         add(menu, "Quit Keyboard RGB", #selector(NSApplication.terminate(_:)), target: NSApp)
@@ -476,7 +478,48 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func openInputMonitoring() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
     }
-    @objc func openPreviews() { NSWorkspace.shared.open(Bundle.main.url(forResource: "styles", withExtension: "html")!) }
+    // MARK: Styles window: the preview page, with its picks applied to the keyboard live.
+    var stylesWindow: NSWindow?
+    @objc func openStyles() {
+        if stylesWindow == nil {
+            let s = settings
+            let current: [String: Any] = ["music": s.music.rawValue, "keys": s.keys.rawValue, "palette": s.palette, "custom": s.custom,
+                                          "keyColour": s.keyColour, "bright": s.brightness, "base": s.glow, "speed": s.speed]
+            let json = String(data: try! JSONSerialization.data(withJSONObject: current), encoding: .utf8)!
+            let cfg = WKWebViewConfiguration()
+            cfg.userContentController.addUserScript(WKUserScript(source: "window.KEYBOARD_RGB = \(json);", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            cfg.userContentController.add(self, name: "settings")
+            let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1120, height: 820), configuration: cfg)
+            let page = Bundle.main.url(forResource: "styles", withExtension: "html")!
+            web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+            let w = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+            w.title = "Keyboard RGB"
+            w.contentView = web
+            w.isReleasedWhenClosed = false
+            w.delegate = self
+            w.center()
+            stylesWindow = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        stylesWindow?.makeKeyAndOrderFront(nil)
+    }
+    // Closing drops the window, so the next open starts from the latest settings (menu changes included).
+    func windowWillClose(_ n: Notification) {
+        (stylesWindow?.contentView as? WKWebView)?.configuration.userContentController.removeScriptMessageHandler(forName: "settings")
+        stylesWindow = nil
+    }
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let d = message.body as? [String: Any] else { return }
+        if let v = d["music"] as? String, let m = MusicStyle(rawValue: v) { settings.music = m }
+        if let v = d["keys"] as? String, let k = KeyStyle(rawValue: v) { settings.keys = k }
+        if let v = d["palette"] as? String, v == "custom" || palettes.contains(where: { $0.id == v }) { settings.palette = v }
+        if let v = d["custom"] as? String, v.hasPrefix("#") { settings.custom = v }
+        if let v = d["keyColour"] as? String, v == "multi" || v.hasPrefix("#") { settings.keyColour = v }
+        if let v = d["bright"] as? Double { settings.brightness = min(max(v, 10), 100) }
+        if let v = d["base"] as? Double { settings.glow = min(max(v, 0), 50) }
+        if let v = d["speed"] as? Double { settings.speed = min(max(v, 25), 300) }
+        changed()
+    }
     @objc func toggleLogin() {
         let s = SMAppService.mainApp
         do { if s.status == .enabled { try s.unregister() } else { try s.register() } } catch { NSLog("Keyboard RGB: login item: \(error)") }
