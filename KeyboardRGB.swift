@@ -38,8 +38,8 @@ let mediaKeyIndex: [Int: Int] = [3: 1, 2: 2, 20: 7, 18: 7, 16: 8, 19: 9, 17: 9, 
 
 enum MusicStyle: String, CaseIterable { case spectrum, mirror, pulse, ripple, none
     var title: String { ["Spectrum", "Mirror", "Beat pulse", "Bass ripple", "No music effect"][Self.allCases.firstIndex(of: self)!] } }
-enum KeyStyle: String, CaseIterable { case row, cross, wave, splash, none
-    var title: String { ["Row sweep", "Cross runner", "Shockwave", "Splash", "No key effect"][Self.allCases.firstIndex(of: self)!] } }
+enum KeyStyle: String, CaseIterable { case row, cross, star, wave, fountain, sparkle, afterglow, heat, splash, none
+    var title: String { ["Row sweep", "Cross runner", "Starburst", "Shockwave", "Fountain", "Sparkle", "Afterglow", "Heat trail", "Splash", "No key effect"][Self.allCases.firstIndex(of: self)!] } }
 
 let palettes: [(id: String, name: String, stops: [String])] = [
     ("rainbow", "Rainbow", ["#ff3b3b", "#ffb21f", "#e8ff2a", "#2bff88", "#20d8ff", "#4a5bff", "#c03bff"]),
@@ -163,7 +163,7 @@ let now = { CACurrentMediaTime() }
 
 func startKeyTap() -> Bool {
     if keyTap != nil { return true }
-    guard CGPreflightListenEventAccess() else { return false }
+    guard CGPreflightListenEventAccess() else { defaults.set("no permission", forKey: "keyTapState"); return false }
     let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.flagsChanged.rawValue) | (1 << 14) // 14 = system-defined (media keys)
     keyTap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly, eventsOfInterest: mask, callback: { _, type, event, _ in
         var index: Int?
@@ -180,6 +180,7 @@ func startKeyTap() -> Bool {
         if let i = index { DispatchQueue.main.async { presses.append(Press(key: i, t: now(), hue: keys[i].cx / 16)) } }
         return Unmanaged.passUnretained(event)
     }, userInfo: nil)
+    defaults.set(keyTap == nil ? "tap failed" : "active", forKey: "keyTapState") // shown by `defaults read in.aswin.keyboardrgb`
     guard let tap = keyTap else { return false }
     CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes)
     return true
@@ -211,8 +212,11 @@ func musicLight(_ k: Key, _ t: Double, _ speed: Double) -> (Double, Double) {
     }
 }
 
+/// Repeatable pseudo-random 0..<1 for a (key, press) pair.
+func noise(_ k: Key, _ seed: Double) -> Double { let v = sin(k.cx * 12.9898 + k.cy * 78.233 + seed * 37.719) * 43758.5453; return v - v.rounded(.down) }
+
 /// Brightness 0...1 a press adds to key k, `age` seconds after it.
-func keyLight(_ k: Key, _ p: Key, _ age: Double, _ speed: Double) -> Double {
+func keyLight(_ k: Key, _ p: Key, _ age: Double, _ speed: Double, _ seed: Double) -> Double {
     switch settings.keys {
     case .row:
         guard k.row == p.row else { return 0 }
@@ -227,6 +231,26 @@ func keyLight(_ k: Key, _ p: Key, _ age: Double, _ speed: Double) -> Double {
     case .wave:
         let r = age * 12 * speed
         return gauss(hypot(k.cx - p.cx, (k.cy - p.cy) * 1.2) - r, 0.75) * max(0, 1 - r / 11)
+    case .star: // eight points flying out: row, column and both diagonals
+        let front = age * 13 * speed, fade = max(0, 1 - front / 12)
+        var v = 0.0
+        for a in stride(from: 0.0, to: 2 * Double.pi, by: Double.pi / 4) {
+            v = max(v, gauss(hypot(k.cx - (p.cx + cos(a) * front), (k.cy - (p.cy + sin(a) * front * 0.7)) * 1.3), 0.55))
+        }
+        return v * fade + (k.row == p.row && k.x == p.x ? max(0, 1 - age * 2) : 0)
+    case .fountain: // shoots up the key's column, then the column fades
+        guard abs(k.cx - p.cx) < (k.w + 1) / 2 * 0.9, k.row <= p.row else { return 0 }
+        let up = Double(p.row - k.row), front = age * 14 * speed
+        return (gauss(up - front, 0.6) + 0.35 * (up <= front ? 1 : 0)) * max(0, 1 - age * 1.4 * speed)
+    case .sparkle: // nearby keys twinkle at random moments
+        let d = hypot(k.cx - p.cx, (k.cy - p.cy) * 1.2), n = noise(k, seed)
+        guard d < 3.2, n < 0.55 || d < 0.6 else { return 0 }
+        return gauss(age * speed - (d < 0.6 ? 0 : n * 1.1), 0.07) * (1 - d / 4)
+    case .afterglow: // just the key, fading slowly
+        guard k.row == p.row && k.x == p.x else { return 0 }
+        let f = max(0, 1 - age * 0.45 * speed); return f * f
+    case .heat: // typing warms an area; busy spots stay lit longer
+        return 0.3 * gauss(hypot(k.cx - p.cx, k.cy - p.cy), 0.85) * exp(-age * 0.55 * speed)
     case .splash:
         return max(0, 1 - age * 0.9 * speed) * gauss(hypot(k.cx - p.cx, k.cy - p.cy), 0.9 + age * 1.5)
     case .none: return 0
@@ -242,7 +266,7 @@ func renderFrame(_ t: Double) -> [UInt8] {
     bassAvg = bassAvg * 0.95 + bass * 0.05
     kick *= 0.88
     bassWaves.removeAll { t - $0 > 2.5 }
-    presses.removeAll { t - $0.t > 2.5 }
+    presses.removeAll { t - $0.t > 6 }
 
     let speed = settings.speed / 100, glow = settings.glow / 100, bright = settings.brightness / 100
     let single = settings.keyColour == "multi" ? nil : rgb(settings.keyColour)
@@ -252,7 +276,7 @@ func renderFrame(_ t: Double) -> [UInt8] {
         let c = colour(at: hue), m = glow + (1 - glow) * v
         var px = (c.0 * m, c.1 * m, c.2 * m)
         for p in presses {
-            let v = keyLight(k, keys[p.key], t - p.t, speed)
+            let v = keyLight(k, keys[p.key], t - p.t, speed, p.t)
             guard v > 0.01 else { continue }
             let kc = single ?? colour(at: p.hue)
             px = (px.0 + kc.0 * v, px.1 + kc.1 * v, px.2 + kc.2 * v)
@@ -319,6 +343,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var on = false
     var bridgeStarted = 0.0
     var keyAccessWanted = false
+    var frames = 0
 
     func applicationDidFinishLaunching(_ n: Notification) {
         signal(SIGPIPE, SIG_IGN)
@@ -366,7 +391,8 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if t - bridgeStarted > 8 { bridgeStarted = t; DispatchQueue.global().async { stopBridge(); startBridge() } }
             return
         }
-        if settings.keys != .none && keyTap == nil && Int(t * 60) % 120 == 0 { _ = startKeyTap() } // picks up a fresh permission grant
+        frames += 1
+        if settings.keys != .none && keyTap == nil && frames % 120 == 0 { _ = startKeyTap() } // picks up a fresh permission grant
         let colours = renderFrame(t)
         let body = le(UInt16(keys.count)) + colours
         if !send(packet(1050, le(UInt32(body.count + 4)) + body)) { disconnectSDK() }
@@ -395,7 +421,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for (n, v) in [("Slow", 60.0), ("Normal", 100), ("Fast", 150)] { add(speed, n, #selector(pickSpeed(_:)), v, settings.speed == v) }
         menu.addItem(.separator())
         if on && settings.keys != .none && keyTap == nil {
-            add(menu, "Allow key presses in System Settings…", #selector(openInputMonitoring))
+            add(menu, "Key presses blocked: allow Input Monitoring…", #selector(openInputMonitoring))
         }
         add(menu, "Style previews…", #selector(openPreviews))
         add(menu, "Start at login", #selector(toggleLogin), nil, SMAppService.mainApp.status == .enabled)

@@ -23,7 +23,10 @@ cat > "$BUILD/Contents/Info.plist" <<PLIST
 <key>NSAudioCaptureUsageDescription</key><string>Reads what your Mac is playing to light up the keyboard. Audio is never saved or sent anywhere.</string>
 </dict></plist>
 PLIST
-codesign --force --deep -s - "$BUILD"
+# Sign with a stable identity so macOS keeps the audio/input permissions across rebuilds
+# (an ad-hoc signature changes every build and macOS treats it as a new app).
+ID=$(security find-identity -v -p codesigning | grep -o '"Apple Development[^"]*"' | head -1 | tr -d '"')
+codesign --force --deep -s "${ID:--}" "$BUILD"
 
 osascript -e 'quit app "Keyboard RGB"' 2>/dev/null || true
 pkill -INT -x ColorHoster 2>/dev/null || true
