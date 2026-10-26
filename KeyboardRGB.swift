@@ -441,7 +441,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
         i.target = target ?? self; i.representedObject = value; i.state = checked ? .on : .off
         m.addItem(i); return i
     }
-    func changed() { settings.save(); syncKeyTap() }
+    func changed(fromPage: Bool = false) { settings.save(); syncKeyTap(); if !fromPage { pushToPage() } }
 
     @objc func toggle() { setOn(!on) }
     @objc func pickMusic(_ i: NSMenuItem) { settings.music = MusicStyle(rawValue: i.representedObject as! String)!; changed() }
@@ -472,7 +472,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
         guard let c = panel.color.usingColorSpace(.sRGB) else { return }
         let hex = String(format: "#%02x%02x%02x", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
         if editingKeyColour { settings.keyColour = hex } else { settings.custom = hex }
-        settings.save()
+        changed()
     }
 
     @objc func openInputMonitoring() {
@@ -482,12 +482,9 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
     var stylesWindow: NSWindow?
     @objc func openStyles() {
         if stylesWindow == nil {
-            let s = settings
-            let current: [String: Any] = ["music": s.music.rawValue, "keys": s.keys.rawValue, "palette": s.palette, "custom": s.custom,
-                                          "keyColour": s.keyColour, "bright": s.brightness, "base": s.glow, "speed": s.speed]
-            let json = String(data: try! JSONSerialization.data(withJSONObject: current), encoding: .utf8)!
             let cfg = WKWebViewConfiguration()
-            cfg.userContentController.addUserScript(WKUserScript(source: "window.KEYBOARD_RGB = \(json);", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            cfg.preferences.inactiveSchedulingPolicy = .none // keep the previews animating when another app is in front
+            cfg.userContentController.addUserScript(WKUserScript(source: "window.KEYBOARD_RGB = \(settingsJSON());", injectionTime: .atDocumentStart, forMainFrameOnly: true))
             cfg.userContentController.add(self, name: "settings")
             let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1120, height: 820), configuration: cfg)
             let page = Bundle.main.url(forResource: "styles", withExtension: "html")!
@@ -505,6 +502,16 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
         stylesWindow?.makeKeyAndOrderFront(nil)
         stylesWindow?.orderFrontRegardless()
     }
+    func settingsJSON() -> String {
+        let s = settings
+        let d: [String: Any] = ["music": s.music.rawValue, "keys": s.keys.rawValue, "palette": s.palette, "custom": s.custom,
+                                "keyColour": s.keyColour, "bright": s.brightness, "base": s.glow, "speed": s.speed]
+        return String(data: try! JSONSerialization.data(withJSONObject: d), encoding: .utf8)!
+    }
+    /// Mirror menu changes into the open styles window.
+    func pushToPage() {
+        (stylesWindow?.contentView as? WKWebView)?.evaluateJavaScript("window.applyFromApp && applyFromApp(\(settingsJSON()))")
+    }
     // Closing drops the window, so the next open starts from the latest settings (menu changes included).
     func windowWillClose(_ n: Notification) {
         (stylesWindow?.contentView as? WKWebView)?.configuration.userContentController.removeScriptMessageHandler(forName: "settings")
@@ -520,7 +527,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
         if let v = d["bright"] as? Double { settings.brightness = min(max(v, 10), 100) }
         if let v = d["base"] as? Double { settings.glow = min(max(v, 0), 50) }
         if let v = d["speed"] as? Double { settings.speed = min(max(v, 25), 300) }
-        changed()
+        changed(fromPage: true)
     }
     @objc func toggleLogin() {
         let s = SMAppService.mainApp

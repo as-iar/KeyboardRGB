@@ -228,6 +228,8 @@ const save = () => {
   try { localStorage.setItem("core75-style", JSON.stringify(state)); } catch (e) {}
   if (inApp) window.webkit.messageHandlers.settings.postMessage(state);
 };
+// The app calls this when settings change from its menu, so an open window follows along.
+window.applyFromApp = s => { Object.assign(state, s); sync(); };
 if (inApp) {
   document.querySelector(".pick").hidden = true;
   document.querySelector(".lede").textContent = "Every card is a live preview on your Core75's layout. Whatever you pick here is applied to your keyboard straight away. Type or click keys on the big keyboard to try the key-press styles.";
