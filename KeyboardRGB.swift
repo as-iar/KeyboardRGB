@@ -162,12 +162,11 @@ func bandLevels() -> [Float] {
 struct Press { let key: Int; let t: Double; let hue: Double }
 var presses: [Press] = []
 var keyTap: CFMachPort?
-var keyEvents = 0 // key presses seen since launch; written to defaults as "keyEvents" for troubleshooting
 let now = { CACurrentMediaTime() }
 
 func startKeyTap() -> Bool {
     if keyTap != nil { return true }
-    guard CGPreflightListenEventAccess() else { defaults.set("no permission", forKey: "keyTapState"); return false }
+    guard CGPreflightListenEventAccess() else { return false }
     let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.flagsChanged.rawValue) | (1 << 14) // 14 = system-defined (media keys)
     keyTap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly, eventsOfInterest: mask, callback: { _, type, event, _ in
         var index: Int?
@@ -181,10 +180,9 @@ func startKeyTap() -> Bool {
                 index = mediaKeyIndex[(e.data1 & 0xffff0000) >> 16]
             }
         }
-        if let i = index { DispatchQueue.main.async { presses.append(Press(key: i, t: now(), hue: keys[i].cx / 16)); keyEvents += 1 } }
+        if let i = index { DispatchQueue.main.async { presses.append(Press(key: i, t: now(), hue: keys[i].cx / 16)) } }
         return Unmanaged.passUnretained(event)
     }, userInfo: nil)
-    defaults.set(keyTap == nil ? "tap failed" : "active", forKey: "keyTapState") // shown by `defaults read in.aswin.keyboardrgb`
     guard let tap = keyTap else { return false }
     CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes)
     return true
@@ -347,7 +345,6 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
     var on = false
     var bridgeStarted = 0.0
     var keyAccessWanted = false
-    var frames = 0
 
     func applicationDidFinishLaunching(_ n: Notification) {
         signal(SIGPIPE, SIG_IGN)
@@ -355,7 +352,6 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
         item.menu = menu
         updateIcon()
         if defaults.bool(forKey: "on") { setOn(true) }
-        if CommandLine.arguments.contains("--styles") { openStyles() }
     }
     // Opening the app again (Spotlight, Finder, Dock) while it's running shows the preview window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { openStyles(); return false }
@@ -398,10 +394,6 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
             if t - bridgeStarted > 8 { bridgeStarted = t; DispatchQueue.global().async { stopBridge(); startBridge() } }
             return
         }
-        frames += 1
-        if settings.keys != .none && keyTap == nil && frames % 120 == 0 { _ = startKeyTap() } // picks up a fresh permission grant
-        if frames % 300 == 0, let tap = keyTap, !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) } // self-heal a tap macOS switched off
-        if frames % 300 == 0 { defaults.set(keyEvents, forKey: "keyEvents"); defaults.set(keyTap == nil ? "none" : (CGEvent.tapIsEnabled(tap: keyTap!) ? "enabled" : "disabled"), forKey: "keyTapNow") }
         let colours = renderFrame(t)
         let body = le(UInt16(keys.count)) + colours
         if !send(packet(1050, le(UInt32(body.count + 4)) + body)) { disconnectSDK() }
@@ -410,6 +402,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
     // Menu is rebuilt each time it opens, so checkmarks always match the settings.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        syncKeyTap() // picks up a permission granted since last time
         add(menu, on ? "Turn lighting off" : "Turn lighting on", #selector(toggle))
         add(menu, "Open preview…", #selector(openStyles))
         menu.addItem(.separator())
