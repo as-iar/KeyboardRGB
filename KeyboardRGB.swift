@@ -476,7 +476,7 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func openInputMonitoring() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
     }
-    @objc func openPreviews() { NSWorkspace.shared.open(URL(string: "https://claude.ai/artifact/GB1x9c7xDZP8zrFQDQJavY")!) }
+    @objc func openPreviews() { NSWorkspace.shared.open(Bundle.main.url(forResource: "styles", withExtension: "html")!) }
     @objc func toggleLogin() {
         let s = SMAppService.mainApp
         do { if s.status == .enabled { try s.unregister() } else { try s.register() } } catch { NSLog("Keyboard RGB: login item: \(error)") }

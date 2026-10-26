@@ -7,7 +7,7 @@ BUILD=$(mktemp -d)/Keyboard\ RGB.app
 
 mkdir -p "$BUILD/Contents/MacOS" "$BUILD/Contents/Resources"
 swiftc -O -o "$BUILD/Contents/MacOS/Keyboard RGB" KeyboardRGB.swift
-cp ColorHoster URX_Core75_VIA.json AppIcon.icns "$BUILD/Contents/Resources/"
+cp ColorHoster URX_Core75_VIA.json AppIcon.icns styles.html "$BUILD/Contents/Resources/"
 cat > "$BUILD/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
