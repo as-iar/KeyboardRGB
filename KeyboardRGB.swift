@@ -500,8 +500,10 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
             w.center()
             stylesWindow = w
         }
-        NSApp.activate(ignoringOtherApps: true)
+        // A menu bar app isn't frontmost, so pull the window to the front explicitly.
+        NSApp.activate()
         stylesWindow?.makeKeyAndOrderFront(nil)
+        stylesWindow?.orderFrontRegardless()
     }
     // Closing drops the window, so the next open starts from the latest settings (menu changes included).
     func windowWillClose(_ n: Notification) {
