@@ -352,7 +352,16 @@ class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, WK
         item.menu = menu
         updateIcon()
         if defaults.bool(forKey: "on") { setOn(true) }
+        // Sleep cuts the keyboard's USB link and ColorHoster keeps a dead handle, so restart everything on wake.
+        let nc = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
+            nc.addObserver(forName: name, object: nil, queue: .main) { _ in
+                NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(self.restartAfterWake), object: nil)
+                self.perform(#selector(self.restartAfterWake), with: nil, afterDelay: 3) // let USB re-enumerate
+            }
+        }
     }
+    @objc func restartAfterWake() { guard on else { return }; setOn(false, remember: false); setOn(true, remember: false) }
     // Opening the app again (Spotlight, Finder, Dock) while it's running shows the preview window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { openStyles(); return false }
     func applicationWillTerminate(_ n: Notification) { setOn(false, remember: false) }
