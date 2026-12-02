@@ -2,8 +2,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Core75 Lighting Styles</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: one big live keyboard on top, then pickable style cards (each its own tiny live keyboard), then colour + your pick. Single dark look: lighting reads best on dark. */
 :root {
@@ -14,9 +12,9 @@
   --fg: #e8eaf0;
   --muted: #8b93a7;
   --accent: #8fd4ff;
-  --display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
-  --body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --display: "Avenir Next", -apple-system, sans-serif;
+  --body: -apple-system, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: dark;
 }
 body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.5; }
@@ -267,7 +265,7 @@ function makeView(canvas, opts) {
       glow.addColorStop(0, `rgba(${r},${g},${b},1)`); glow.addColorStop(1, `rgba(${r},${g},${b},0.55)`);
       ctx.fillStyle = glow; roundRect(ctx, x + u * 0.06, y + u * 0.06, w - u * 0.12, h - u * 0.12, u * 0.1); ctx.fill();
       if (view.labels && k.label) {
-        ctx.fillStyle = "rgba(255,255,255,0.78)"; ctx.font = `500 ${u * 0.2}px "IBM Plex Sans", system-ui, sans-serif`;
+        ctx.fillStyle = "rgba(255,255,255,0.78)"; ctx.font = `500 ${u * 0.2}px -apple-system, system-ui, sans-serif`;
         ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(k.label, x + u * 0.16, y + u * 0.14);
       }
     }
