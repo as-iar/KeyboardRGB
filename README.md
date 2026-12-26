@@ -2,10 +2,10 @@
 
 A Mac menu bar app that lights up a URX Core75 keyboard in time with your music and your typing.
 
-- **Music effects:** spectrum, mirror, beat pulse and bass ripple, from whatever the Mac is playing.
-- **Key press effects:** nine styles, including shockwave, starburst, fountain and heat trail.
-- **Colours:** six palettes or your own colour, with brightness, glow and speed settings.
-- **Live preview:** a window showing every style on an on-screen keyboard.
+- Music effects: spectrum, mirror, beat pulse and bass ripple, from whatever the Mac is playing.
+- Key press effects: nine styles, including shockwave, starburst, fountain and heat trail.
+- Colours: six palettes or your own colour, with brightness, glow and speed settings.
+- Live preview: a window showing every style on an on-screen keyboard.
 
 Audio is read directly from macOS, so no virtual audio driver is needed, and it is never saved or sent anywhere.
 
